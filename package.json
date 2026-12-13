@@ -1,0 +1,17 @@
+{
+  "name": "bridger-snow-alerts",
+  "version": "1.0.0",
+  "description": "Texts a few phones when Bridger Bowl reports more than 6 inches of new snow.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "check": "node bin/check.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  }
+}
