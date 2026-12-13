@@ -3,21 +3,27 @@
 Checks Bridger Bowl's Apron weather station every 10 minutes and texts a few
 phones when 6 inches or more of new snow has built up since the 4 PM close.
 
-> **Not ready to deploy yet.** The part that reads the weather table
-> (`fetchReading` in `src/scraper.js`) is not written, because the site could not
-> be reached while the rest was built. The table's rows are loaded by script, so
-> the reader must call the data feed behind the page, and that feed has not been
-> identified yet. Until it is, a scheduled check stops with an error and sends
-> nothing. Everything else works and can be tried with `--simulate` (see below).
+> **Status:** reading the snow figure and deciding when to alert are tested
+> against Bridger Bowl's real data. Sending texts has only been tested against a
+> stand-in for Twilio, and the app has not been deployed to Heroku yet.
 
 ## Where the number comes from
 
 The Apron station's Weather History table:
 <https://bridgerbowl.com/weather/tables/apron>
 
-The app reads the newest row's **New** column. That figure is a running total: it
-resets to zero at 4 PM, when the lifts close, and builds through the night and
-the next day.
+That page loads its rows by script from the site's own data feed, so the app asks
+the feed directly, with the same request the page sends. The feed has a reading
+every 5 minutes. The app uses the newest one, which is also what the top row of
+the page's Hourly table shows for New, Tot and Wtr.
+
+The app alerts on the **New** figure. It is a running total: it resets to zero
+just after 4 PM, when the lifts close, and builds through the night and the next
+day. In the feed's history the 4:00 PM reading still carries the old total and
+the 4:05 PM reading is back to zero.
+
+New counts depth gained above the depth at that reset. If the snowpack settles
+overnight, fresh snow has to make up the settling before New starts to rise.
 
 ## The rules
 
@@ -44,6 +50,9 @@ npm test
 
 # Print the text an alert would send. Needs no Twilio account or database.
 node bin/check.js --simulate 9 --dry-run
+
+# Read the real feed and print what a check would do, without sending anything.
+node bin/check.js --dry-run
 
 # Send a real TEST text to every number (needs the Twilio settings below).
 node --env-file=.env bin/check.js --simulate 9
@@ -73,8 +82,7 @@ The 4 PM reset time is `RESET_HOUR` in `src/rules.js`.
 
 ## Deploy to Heroku
 
-Do this once the weather table reader is written. Add-on prices are Heroku's and
-may change; the database is about $5 a month.
+Add-on prices are Heroku's and may change; the database is about $5 a month.
 
 ```sh
 heroku create your-app-name
@@ -98,7 +106,8 @@ Then schedule it: run `heroku addons:open scheduler`, add a job with the command
 `node bin/check.js`, and set it to run every 10 minutes.
 
 `heroku logs --tail` shows each check. A quiet check looks like
-`No alert: 3" is under the 6" threshold.`
+`No alert: 3" is under the 6" threshold.` The site's feed fails now and then; that
+check logs `Check failed: ...` and the next one, 10 minutes later, tries again.
 
 There is no web page and nothing runs between checks, so `heroku ps` should show
 no dynos.
@@ -115,7 +124,7 @@ for approval, and test with `--simulate` once it is done.
 | File | What it does |
 | --- | --- |
 | `bin/check.js` | The command Heroku Scheduler runs |
-| `src/scraper.js` | Gets the newest Apron reading from the weather table (**reader not written yet**) |
+| `src/scraper.js` | Gets the newest Apron reading from Bridger Bowl's weather feed |
 | `src/rules.js` | Decides whether a reading should alert |
 | `src/message.js` | Writes the text |
 | `src/sms.js` | Sends it through Twilio |

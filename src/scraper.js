@@ -1,50 +1,104 @@
-// Gets the newest reading for the Apron weather station from Bridger Bowl's
-// "Weather History" table (TABLE_URL below) and returns it as:
+// Gets the newest reading for the Apron weather station, the same numbers shown on
+// https://bridgerbowl.com/weather/tables/apron, and returns it as:
 //
 //   {
 //     newSnowInches: number,  the "New" column: running total since the 4 PM reset
-//     observedAt: string,     the row's date and time, e.g. '2026-12-13T09:00' (station local time)
-//     lines: string[],        short lines for the text, e.g. the time, Tot, Wtr, Temp, Wind
+//     observedAt: string,     the reading's own date and time, e.g. '2026-12-13T14:30'
+//     lines: string[],        short lines for the text: time, Tot, Wtr, Temp, Wind
 //   }
 //
-// What is known about the page, from a screenshot and a web search (it has not
-// been loaded from this code yet):
-//   - Choices: Weather Station (Apron), Readings (5 Min or Hourly), Month, Day, Year.
-//   - Columns: Time, Temp, Wind, Gusts, Dir, Hum, New, Tot, Wtr (there may be more).
-//   - Newest row first. Values look like 9°F, 3 mph, E, 92%, 0″, 26.2″.
-//   - The rows are loaded by script: the page's own HTML only says "Loading
-//     weather history...". So the reader has to call the data feed the page
-//     calls, which is still to be found.
-//
-// Only the newest row is needed. observedAt must come from that row, not from the
-// clock: rules.js uses it to tell which 4 PM-to-4 PM snow day the reading is in.
+// The page does not contain the table. Its rows are loaded by script from the
+// site's own data feed, so this asks the feed directly, with the request the page
+// itself sends. The feed has a reading every 5 minutes, in Mountain Time. The top
+// row of the page's Hourly table shows the newest of these for New, Tot and Wtr.
 
-export const TABLE_URL = 'https://bridgerbowl.com/weather/tables/apron';
+const FEED_URL = 'https://bridgerbowl.com/api/bridgerbowl-graphql';
 
-/** Fetches a page and returns its HTML, with errors that say what went wrong. */
-export async function fetchPage(url, fetchImpl = fetch) {
+const QUERY = `query WeatherReadings($station: String!, $dateRange: DateRange, $first: Int) {
+  weather_readings(station: $station, date_range: $dateRange, first: $first) {
+    data {
+      date
+      temperature
+      wind
+      wind_direction
+      gusts
+      humidity
+      pressure
+      new_snow
+      total_snow
+      water_content
+    }
+  }
+}`;
+
+const READING_DATE = /^(\d{4}-\d{2}-\d{2}) (\d{2}):(\d{2}):\d{2}$/;
+const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+
+export async function fetchReading({ fetchImpl = fetch } = {}) {
   let res;
   try {
-    res = await fetchImpl(url, {
-      headers: { 'User-Agent': 'snow-alert/1.0', Accept: 'text/html' },
-      redirect: 'follow',
+    res = await fetchImpl(FEED_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'User-Agent': 'snow-alert/1.0' },
+      // The last hour of readings, in case the very newest one is incomplete.
+      body: JSON.stringify({ query: QUERY, variables: { station: 'apron', first: 12 } }),
       signal: AbortSignal.timeout(20_000),
     });
   } catch (err) {
     // fetch's own message is just "fetch failed"; the useful part is in the cause.
     const why = err.cause?.code ?? err.cause?.message ?? err.message;
-    throw new Error(`Could not reach ${url} (${why})`);
+    throw new Error(`Could not reach the Bridger Bowl weather feed (${why})`);
   }
-  if (!res.ok) throw new Error(`${url} answered with HTTP ${res.status}`);
-  return res.text();
+  if (!res.ok) throw new Error(`The Bridger Bowl weather feed answered with HTTP ${res.status}`);
+
+  let payload;
+  try {
+    payload = await res.json();
+  } catch {
+    throw new Error('The Bridger Bowl weather feed did not answer with JSON');
+  }
+  return parseFeed(payload);
 }
 
-// NOT WRITTEN YET. The site could not be reached while this app was built, so the
-// data feed behind the table is unknown. Until this is written against the real
-// thing, every scheduled check stops here and no alert can go out.
-export async function fetchReading() {
-  throw new Error(
-    'The weather table reader is not written yet (src/scraper.js fetchReading). ' +
-      'Use --simulate to try everything else.',
-  );
+/** Turns the feed's answer into a reading. Throws if it has no usable Apron reading. */
+export function parseFeed(payload) {
+  if (payload?.errors?.length) {
+    throw new Error(`The Bridger Bowl weather feed reported an error: ${payload.errors[0].message}`);
+  }
+  const readings = payload?.data?.weather_readings?.data;
+  if (!Array.isArray(readings)) throw new Error('The Bridger Bowl weather feed answered in an unexpected shape');
+
+  // The feed dates sort correctly as text. Newest first.
+  const newest = readings
+    .filter((r) => typeof r?.new_snow === 'number' && READING_DATE.test(r?.date ?? ''))
+    .sort((a, b) => b.date.localeCompare(a.date))[0];
+  if (!newest) throw new Error('The Bridger Bowl weather feed has no recent Apron reading with a New snow figure');
+
+  const [, date, hour, minute] = READING_DATE.exec(newest.date);
+  return {
+    newSnowInches: newest.new_snow,
+    observedAt: `${date}T${hour}:${minute}`,
+    lines: describe(newest, Number(hour), minute),
+  };
+}
+
+function describe(r, hour, minute) {
+  const has = (value) => typeof value === 'number';
+  const clock = `${hour % 12 || 12}:${minute} ${hour < 12 ? 'AM' : 'PM'}`;
+
+  const snow = [];
+  if (has(r.total_snow)) snow.push(`total depth ${r.total_snow}"`);
+  if (has(r.water_content)) snow.push(`water ${r.water_content}"`);
+
+  const weather = [];
+  if (has(r.temperature)) weather.push(`${r.temperature}F`);
+  if (has(r.wind)) {
+    const from = has(r.wind_direction) ? ` ${COMPASS[Math.round(r.wind_direction / 22.5) % 16]}` : '';
+    weather.push(`wind ${r.wind} mph${from}`);
+  }
+  if (has(r.gusts)) weather.push(`gusts ${r.gusts} mph`);
+
+  const lines = [snow.length ? `As of ${clock}: ${snow.join(', ')}` : `As of ${clock}`];
+  if (weather.length) lines.push(weather.join(', '));
+  return lines;
 }
