@@ -3,17 +3,17 @@
 
 const MAX_LENGTH = 480; // about three text segments
 
-/** `alert` comes from rules.evaluate; `reading.lines` are short lines describing the snow table. */
+/** `alert` comes from rules.evaluate; `reading.lines` are short lines describing the table row. */
 export function buildMessage({ alert, reading, reportUrl, test = false }) {
   const headline =
     alert.kind === 'increase'
-      ? `Bridger Bowl update: now ${alert.inches}" new snow in 24 hrs (was ${alert.previousInches}" at the last alert)`
-      : `Bridger Bowl: ${alert.inches}" new snow in the last 24 hrs`;
+      ? `Bridger Bowl update: now ${alert.inches}" new snow since 4 PM close (was ${alert.previousInches}" at the last alert)`
+      : `Bridger Bowl: ${alert.inches}" new snow since 4 PM close (Apron station)`;
 
   const top = test ? ['TEST ALERT', headline] : [headline];
   const details = [...(reading.lines ?? [])];
 
-  // If the table is long, drop detail lines from the end rather than lose the link.
+  // If there are many detail lines, drop them from the end rather than lose the link.
   let body = [...top, ...details, reportUrl].join('\n');
   while (body.length > MAX_LENGTH && details.length > 0) {
     details.pop();

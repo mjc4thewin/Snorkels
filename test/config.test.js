@@ -9,11 +9,10 @@ const good = {
   TWILIO_FROM_NUMBER: '+14065550100',
 };
 
-test('defaults: over 6 inches, 25%, Mountain Time, the snow report link', () => {
+test('defaults: 6 inches, 25%, the snow report link', () => {
   const config = loadConfig(good);
   assert.equal(config.thresholdInches, 6);
   assert.equal(config.increasePercent, 25);
-  assert.equal(config.timeZone, 'America/Denver');
   assert.equal(config.reportUrl, 'https://bridgerbowl.com/snow-report');
   assert.deepEqual(config.phoneNumbers, ['+14065550101', '+14065550102', '+14065550103']);
 });
@@ -44,8 +43,4 @@ test('a dry run needs no Twilio settings', () => {
 
 test('a threshold that is not a number is rejected', () => {
   assert.throws(() => loadConfig({ ...good, SNOW_THRESHOLD_INCHES: 'six' }), /SNOW_THRESHOLD_INCHES must be a number/);
-});
-
-test('a misspelled time zone is rejected', () => {
-  assert.throws(() => loadConfig({ ...good, ALERT_TIMEZONE: 'America/Devner' }));
 });

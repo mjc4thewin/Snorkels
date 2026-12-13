@@ -1,7 +1,7 @@
 {
   "name": "bridger-snow-alerts",
   "version": "1.0.0",
-  "description": "Texts a few phones when Bridger Bowl reports more than 6 inches of new snow.",
+  "description": "Texts a few phones when Bridger Bowl's Apron station shows 6 inches or more of new snow.",
   "private": true,
   "type": "module",
   "engines": {

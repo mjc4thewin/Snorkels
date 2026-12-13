@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Runs one check. Heroku Scheduler calls this every 10 minutes.
+// Runs one check. Heroku Scheduler calls this once an hour.
 //
 //   node bin/check.js                          real check
 //   node bin/check.js --dry-run                print the text instead of sending it
@@ -24,13 +24,17 @@ async function main() {
   const simulating = values.simulate !== undefined;
   const config = loadConfig(process.env, { sending: !dryRun });
 
-  let getReading = () => fetchReading({ reportUrl: config.reportUrl });
+  let getReading = () => fetchReading();
   if (simulating) {
     const inches = Number(values.simulate);
     if (!Number.isFinite(inches) || inches < 0) {
       throw new Error(`--simulate needs a number of inches, got "${values.simulate}"`);
     }
-    getReading = async () => ({ inches24h: inches, lines: ['(made-up reading, not from the website)'] });
+    getReading = async () => ({
+      newSnowInches: inches,
+      observedAt: new Date().toISOString().slice(0, 16),
+      lines: ['(made-up reading, not from the website)'],
+    });
   }
 
   // A simulated reading must never touch the real alert history.

@@ -15,10 +15,10 @@ function number(value, fallback, name) {
  */
 export function loadConfig(env = process.env, { sending = true } = {}) {
   const config = {
+    // The link included in each text.
     reportUrl: env.SNOW_REPORT_URL || 'https://bridgerbowl.com/snow-report',
     thresholdInches: number(env.SNOW_THRESHOLD_INCHES, 6, 'SNOW_THRESHOLD_INCHES'),
     increasePercent: number(env.REALERT_INCREASE_PERCENT, 25, 'REALERT_INCREASE_PERCENT'),
-    timeZone: env.ALERT_TIMEZONE || 'America/Denver',
     databaseUrl: env.DATABASE_URL || null,
     dryRun: !sending,
     phoneNumbers: (env.ALERT_PHONE_NUMBERS ?? '')
@@ -32,9 +32,6 @@ export function loadConfig(env = process.env, { sending = true } = {}) {
       messagingServiceSid: env.TWILIO_MESSAGING_SERVICE_SID || null,
     },
   };
-
-  // Fails early on a typo such as "America/Devner".
-  new Intl.DateTimeFormat('en-CA', { timeZone: config.timeZone });
 
   if (sending) {
     const problems = [];

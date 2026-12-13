@@ -1,143 +1,149 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluate, recordAlert, localDate } from '../src/rules.js';
+import { evaluate, recordAlert, snowDay } from '../src/rules.js';
 
-const config = { thresholdInches: 6, increasePercent: 25, timeZone: 'America/Denver' };
+const config = { thresholdInches: 6, increasePercent: 25 };
+const reading = (observedAt, newSnowInches) => ({ newSnowInches, observedAt, lines: [] });
 
-// Bridger Bowl is on Mountain Time: 7 hours behind UTC in winter.
-const at = (mountainTime) => new Date(`${mountainTime}-07:00`);
-const reading = (inches24h, lines = [`Alpine: ${inches24h}"`]) => ({ inches24h, lines });
-
-/** Runs a sequence of [time, inches] checks, assuming every alert is delivered. */
+/** Runs a sequence of [row time, inches] readings, assuming every alert is delivered. */
 function run(steps) {
   let state = null;
-  return steps.map(([time, inches]) => {
-    const now = at(time);
-    const result = evaluate({ state, reading: reading(inches), now, config });
-    state = result.alert ? recordAlert(result.state, result.alert, now, config.timeZone) : result.state;
-    return result.alert?.kind ?? null;
+  return steps.map(([observedAt, inches]) => {
+    const { alert } = evaluate({ state, reading: reading(observedAt, inches), config });
+    if (alert) state = recordAlert(alert, new Date());
+    return alert?.kind ?? null;
   });
 }
 
-test('the calendar day is Mountain Time, not UTC', () => {
-  assert.equal(localDate(new Date('2026-12-14T06:30:00Z'), 'America/Denver'), '2026-12-13');
-  assert.equal(localDate(new Date('2026-12-14T07:30:00Z'), 'America/Denver'), '2026-12-14');
+test('a snow day runs from 4 PM to 4 PM', () => {
+  assert.equal(snowDay('2026-12-13T17:00'), '2026-12-13'); // first hourly row after the reset
+  assert.equal(snowDay('2026-12-13T23:00'), '2026-12-13');
+  assert.equal(snowDay('2026-12-14T00:00'), '2026-12-13'); // midnight changes nothing
+  assert.equal(snowDay('2026-12-14T09:00'), '2026-12-13');
+  assert.equal(snowDay('2026-12-14T15:00'), '2026-12-13');
+  assert.equal(snowDay('2026-12-14T17:00'), '2026-12-14');
 });
 
-test('no alert at or below 6 inches', () => {
-  assert.deepEqual(run([['2026-12-13T06:00', 0], ['2026-12-13T06:10', 5], ['2026-12-13T06:20', 6]]), [
+test('the 4:00 PM row belongs to the day that is ending', () => {
+  assert.equal(snowDay('2026-12-14T16:00'), '2026-12-13');
+  assert.equal(snowDay('2026-12-14T16:05'), '2026-12-14');
+});
+
+test('snow days cross month and year ends', () => {
+  assert.equal(snowDay('2027-01-01T08:00'), '2026-12-31');
+  assert.equal(snowDay('2027-03-01T08:00'), '2027-02-28');
+});
+
+test('no alert under 6 inches', () => {
+  assert.deepEqual(run([['2026-12-13T18:00', 0], ['2026-12-13T19:00', 3], ['2026-12-13T20:00', 5.9]]), [
     null,
     null,
     null,
   ]);
 });
 
-test('alerts once when the report goes over 6 inches', () => {
-  assert.deepEqual(run([['2026-12-13T06:00', 3], ['2026-12-13T06:10', 7], ['2026-12-13T06:20', 7]]), [
-    null,
+test('alerts at exactly 6 inches', () => {
+  assert.deepEqual(run([['2026-12-13T21:00', 5.5], ['2026-12-13T22:00', 6]]), [null, 'first']);
+});
+
+test('one alert for a storm that builds overnight, across midnight', () => {
+  assert.deepEqual(
+    run([
+      ['2026-12-13T21:00', 4],
+      ['2026-12-13T22:00', 6],
+      ['2026-12-13T23:00', 6.5],
+      ['2026-12-14T00:00', 7],
+      ['2026-12-14T06:00', 7.4],
+      ['2026-12-14T15:00', 7.4],
+    ]),
+    [null, 'first', null, null, null, null],
+  );
+});
+
+test('a second alert in the same snow day at exactly 25% higher', () => {
+  assert.deepEqual(run([['2026-12-13T22:00', 8], ['2026-12-14T03:00', 9.9], ['2026-12-14T04:00', 10]]), [
     'first',
     null,
+    'increase',
   ]);
-});
-
-test('a just-over reading such as 6.5 inches alerts', () => {
-  assert.deepEqual(run([['2026-12-13T06:00', 6.5]]), ['first']);
-});
-
-test('no second alert the same day for a rise under 25%', () => {
-  assert.deepEqual(run([['2026-12-13T06:00', 8], ['2026-12-13T09:00', 9], ['2026-12-13T12:00', 9.9]]), [
-    'first',
-    null,
-    null,
-  ]);
-});
-
-test('a second alert the same day at exactly 25% higher', () => {
-  const result = run([['2026-12-13T06:00', 8], ['2026-12-13T09:00', 10]]);
-  assert.deepEqual(result, ['first', 'increase']);
 });
 
 test('after a second alert, the next one needs 25% more than that', () => {
   assert.deepEqual(
     run([
-      ['2026-12-13T06:00', 8],
-      ['2026-12-13T09:00', 10],
-      ['2026-12-13T12:00', 12],
-      ['2026-12-13T15:00', 12.5],
+      ['2026-12-13T22:00', 8],
+      ['2026-12-14T02:00', 10],
+      ['2026-12-14T05:00', 12],
+      ['2026-12-14T08:00', 12.5],
     ]),
     ['first', 'increase', null, 'increase'],
   );
 });
 
 test('an increase alert reports the earlier figure', () => {
-  const now = at('2026-12-13T09:00');
-  const state = { fingerprint: 'x', changedOn: '2026-12-13', lastAlert: { date: '2026-12-13', inches: 8 } };
-  const { alert } = evaluate({ state, reading: reading(11), now, config });
-  assert.deepEqual(alert, { kind: 'increase', inches: 11, previousInches: 8 });
+  const state = { lastAlert: { snowDay: '2026-12-13', inches: 8 } };
+  const { alert } = evaluate({ state, reading: reading('2026-12-14T06:00', 11), config });
+  assert.deepEqual(alert, { kind: 'increase', inches: 11, previousInches: 8, snowDay: '2026-12-13' });
 });
 
-test("yesterday's unchanged report does not alert again after midnight", () => {
+test('after the 4 PM reset, a new storm alerts again', () => {
   assert.deepEqual(
     run([
-      ['2026-12-13T06:00', 9],
-      ['2026-12-13T23:50', 9],
-      ['2026-12-14T00:00', 9],
-      ['2026-12-14T05:00', 9],
-    ]),
-    ['first', null, null, null],
-  );
-});
-
-test('a new report the next day alerts again', () => {
-  assert.deepEqual(
-    run([
-      ['2026-12-13T06:00', 9],
-      ['2026-12-14T00:00', 9],
-      ['2026-12-14T05:30', 11],
+      ['2026-12-14T06:00', 9],
+      ['2026-12-14T17:00', 0],
+      ['2026-12-14T23:00', 7],
     ]),
     ['first', null, 'first'],
   );
 });
 
-test('the next day counts as changed when only another table line changes', () => {
-  const day1 = at('2026-12-13T06:00');
-  const first = evaluate({ state: null, reading: reading(9, ['Alpine: 9" / 24 hr, 9" / 72 hr']), now: day1, config });
-  const state = recordAlert(first.state, first.alert, day1, config.timeZone);
-  const second = evaluate({
-    state,
-    reading: reading(9, ['Alpine: 9" / 24 hr, 18" / 72 hr']),
-    now: at('2026-12-14T05:30'),
-    config,
-  });
-  assert.equal(second.alert?.kind, 'first');
+test("an old total still showing at 4 PM does not count as the new day's alert", () => {
+  // The newest row can lag: a check just after 4 PM may see the 3 PM or 4 PM row.
+  assert.deepEqual(
+    run([
+      ['2026-12-14T06:00', 9],
+      ['2026-12-14T15:00', 9.5],
+      ['2026-12-14T16:00', 9.5],
+    ]),
+    ['first', null, null],
+  );
 });
 
-test('a report that changed earlier today alerts once it passes 6 inches', () => {
-  assert.deepEqual(run([['2026-12-13T05:00', 4], ['2026-12-13T08:00', 7]]), [null, 'first']);
+test('a row older than the last alert is ignored', () => {
+  const state = { lastAlert: { snowDay: '2026-12-14', inches: 7 } };
+  const result = evaluate({ state, reading: reading('2026-12-14T09:00', 12), config });
+  assert.equal(result.alert, null);
+  assert.match(result.reason, /older than the last alert/);
 });
 
-test('if the text was not delivered, the next run tries again', () => {
-  const first = evaluate({ state: null, reading: reading(9), now: at('2026-12-13T06:00'), config });
+test('if the text was not delivered, the next check tries again', () => {
+  const first = evaluate({ state: null, reading: reading('2026-12-13T22:00', 9), config });
   assert.equal(first.alert.kind, 'first');
-  // Not delivered, so the state is saved without recordAlert.
-  const retry = evaluate({ state: first.state, reading: reading(9), now: at('2026-12-13T06:10'), config });
-  assert.equal(retry.alert?.kind, 'first');
+  // Not delivered, so nothing was recorded.
+  const retry = evaluate({ state: null, reading: reading('2026-12-13T23:00', 9), config });
+  assert.equal(retry.alert.kind, 'first');
 });
 
 test('threshold and percentage come from the settings', () => {
-  const custom = { thresholdInches: 10, increasePercent: 50, timeZone: 'America/Denver' };
-  const now = at('2026-12-13T06:00');
-  assert.equal(evaluate({ state: null, reading: reading(9), now, config: custom }).alert, null);
-  const first = evaluate({ state: null, reading: reading(12), now, config: custom });
+  const custom = { thresholdInches: 10, increasePercent: 50 };
+  assert.equal(evaluate({ state: null, reading: reading('2026-12-13T22:00', 9), config: custom }).alert, null);
+  const first = evaluate({ state: null, reading: reading('2026-12-13T22:00', 12), config: custom });
   assert.equal(first.alert.kind, 'first');
-  const state = recordAlert(first.state, first.alert, now, custom.timeZone);
-  const later = at('2026-12-13T09:00');
-  assert.equal(evaluate({ state, reading: reading(17), now: later, config: custom }).alert, null);
-  assert.equal(evaluate({ state, reading: reading(18), now: later, config: custom }).alert.kind, 'increase');
+  const state = recordAlert(first.alert, new Date());
+  assert.equal(evaluate({ state, reading: reading('2026-12-14T02:00', 17), config: custom }).alert, null);
+  assert.equal(evaluate({ state, reading: reading('2026-12-14T02:00', 18), config: custom }).alert.kind, 'increase');
 });
 
 test('a reading that is not a number is an error, not a silent "no snow"', () => {
-  const now = at('2026-12-13T06:00');
-  assert.throws(() => evaluate({ state: null, reading: reading(NaN), now, config }), /not a valid number/);
-  assert.throws(() => evaluate({ state: null, reading: { lines: [] }, now, config }), /not a valid number/);
+  assert.throws(() => evaluate({ state: null, reading: reading('2026-12-13T22:00', NaN), config }), /not a valid number/);
+  assert.throws(
+    () => evaluate({ state: null, reading: { observedAt: '2026-12-13T22:00', lines: [] }, config }),
+    /not a valid number/,
+  );
+});
+
+test('a reading without a usable time is an error', () => {
+  assert.throws(() => evaluate({ state: null, reading: reading('9:00 AM', 9), config }), /must look like/);
+  assert.throws(() => evaluate({ state: null, reading: reading(undefined, 9), config }), /must look like/);
+  assert.throws(() => evaluate({ state: null, reading: reading('2026-12-13T25:00', 9), config }), /not a real time/);
 });

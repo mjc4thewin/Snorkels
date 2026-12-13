@@ -1,30 +1,39 @@
 # Bridger Bowl snow alerts
 
-Checks the [Bridger Bowl snow report](https://bridgerbowl.com/snow-report) every
-10 minutes and texts a few phones when the 24-hour new snow is over 6 inches.
+Checks Bridger Bowl's Apron weather station once an hour and texts a few phones
+when 6 inches or more of new snow has built up since the 4 PM close.
 
-> **Not ready to deploy yet.** The part that reads the snow report page
-> (`parseSnowReport` in `src/scraper.js`) is not written, because the page could
-> not be reached while the rest was built. Until it is, a scheduled check stops
-> with an error and sends nothing. Everything else works and can be tried with
+> **Not ready to deploy yet.** The part that reads the weather table
+> (`fetchReading` in `src/scraper.js`) is not written, because the site could not
+> be reached while the rest was built. Until it is, a scheduled check stops with
+> an error and sends nothing. Everything else works and can be tried with
 > `--simulate` (see below).
+
+## Where the number comes from
+
+Bridger Bowl's Weather page, **Tables** tab, **Weather History**, with:
+
+- Weather Station: **Apron**
+- Readings: **Hourly**
+
+The app reads the newest row's **New** column. That figure is a running total: it
+resets to zero at 4 PM, when the lifts close, and builds through the night and
+the next day.
 
 ## The rules
 
-- **Trigger:** the highest 24-hour new snow figure on the report is *over* 6".
-  Exactly 6" does not alert.
-- **One alert per calendar day**, Mountain Time.
-- **A second alert the same day** only when the figure is at least 25% higher
-  than the last one texted. After an 8" alert, the next goes out at 10" or more;
-  after that one, at 12.5" or more.
-- **No repeat of yesterday's report.** The 24-hour figure stays on the page
-  overnight, so a new day's first alert also needs the report to have changed
-  that day. Otherwise yesterday's number would text everyone just after midnight.
+- **Trigger:** New is 6" or more.
+- **One alert per snow day.** A snow day runs 4 PM to 4 PM, matching the reset, so
+  a storm that builds overnight sends one text, not a second one at midnight.
+- **A second alert in the same snow day** only when New is at least 25% higher
+  than the last figure texted. After a 6" alert, the next goes out at 7.5" or
+  more; after an 8" alert, at 10" or more.
+- **After the 4 PM reset**, the next build-up to 6" alerts again.
 - **If the texts fail**, the next check tries again. If some numbers fail and
   others succeed, the alert counts as sent and the failure is in the logs.
 
-Each text has the headline figure, a few lines from the snow table, and the link
-to the snow report.
+Each text has the new snow figure, a few details from the same table row, and the
+link to the snow report.
 
 ## Try it
 
@@ -58,14 +67,15 @@ Set these as Heroku config vars. For local runs, copy `.env.example` to `.env`.
 | `DATABASE_URL` | yes | Set automatically by the Heroku Postgres add-on |
 | `SNOW_THRESHOLD_INCHES` | no | Default `6` |
 | `REALERT_INCREASE_PERCENT` | no | Default `25` |
-| `ALERT_TIMEZONE` | no | Default `America/Denver` |
-| `SNOW_REPORT_URL` | no | Page to read and to link in the text. Default `https://bridgerbowl.com/snow-report` |
+| `SNOW_REPORT_URL` | no | The link put in each text. Default `https://bridgerbowl.com/snow-report` |
 | `DRY_RUN` | no | `true` makes scheduled checks log the text instead of sending it |
+
+The 4 PM reset time is `RESET_HOUR` in `src/rules.js`.
 
 ## Deploy to Heroku
 
-Do this once the page reader is written. Add-on prices are Heroku's and may
-change; the database is about $5 a month.
+Do this once the weather table reader is written. Add-on prices are Heroku's and
+may change; the database is about $5 a month.
 
 ```sh
 heroku create your-app-name
@@ -86,10 +96,11 @@ heroku run -- node bin/check.js --dry-run
 ```
 
 Then schedule it: run `heroku addons:open scheduler`, add a job with the command
-`node bin/check.js`, and set it to run every 10 minutes.
+`node bin/check.js`, and set it to run every hour. If it lets you pick the
+minute, choose 10 past, so the new hourly row has time to appear.
 
-`heroku logs --tail` shows each check. A quiet day looks like
-`No alert: 3" is not over the 6" threshold.`
+`heroku logs --tail` shows each check. A quiet hour looks like
+`No alert: 3" is under the 6" threshold.`
 
 There is no web page and nothing runs between checks, so `heroku ps` should show
 no dynos.
@@ -106,7 +117,7 @@ for approval, and test with `--simulate` once it is done.
 | File | What it does |
 | --- | --- |
 | `bin/check.js` | The command Heroku Scheduler runs |
-| `src/scraper.js` | Fetches the page and reads the snow table (**reader not written yet**) |
+| `src/scraper.js` | Gets the newest Apron reading from the weather table (**reader not written yet**) |
 | `src/rules.js` | Decides whether a reading should alert |
 | `src/message.js` | Writes the text |
 | `src/sms.js` | Sends it through Twilio |

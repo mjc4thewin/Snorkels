@@ -1,4 +1,4 @@
-// One check: read the report, decide, text, remember.
+// One check: read the newest reading, decide, text, remember.
 
 import { evaluate, recordAlert } from './rules.js';
 import { buildMessage } from './message.js';
@@ -14,11 +14,10 @@ const mask = (number) => `...${number.slice(-4)}`;
 export async function runCheck({ config, store, getReading, send, now = new Date(), log = console.log, test = false }) {
   const reading = await getReading();
   const state = await store.load();
-  const { alert, state: next, reason } = evaluate({ state, reading, now, config });
+  const { alert, reason } = evaluate({ state, reading, config });
 
   if (!alert) {
     log(`No alert: ${reason}.`);
-    if (!config.dryRun) await store.save(next);
     return { alerted: false, delivered: 0, failed: 0 };
   }
 
@@ -41,7 +40,7 @@ export async function runCheck({ config, store, getReading, send, now = new Date
     }
   });
 
-  // If nobody got the text, leave today unalerted so the next run tries again.
-  await store.save(delivered > 0 ? recordAlert(next, alert, now, config.timeZone) : next);
+  // If nobody got the text, nothing is recorded, so the next check tries again.
+  if (delivered > 0) await store.save(recordAlert(alert, now));
   return { alerted: delivered > 0, delivered, failed: results.length - delivered };
 }
