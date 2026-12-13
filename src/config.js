@@ -16,7 +16,7 @@ function number(value, fallback, name) {
 export function loadConfig(env = process.env, { sending = true } = {}) {
   const config = {
     // The link included in each text.
-    reportUrl: env.SNOW_REPORT_URL || 'https://bridgerbowl.com/snow-report',
+    reportUrl: env.SNOW_REPORT_URL || 'https://bridgerbowl.com/weather/snow-report',
     thresholdInches: number(env.SNOW_THRESHOLD_INCHES, 6, 'SNOW_THRESHOLD_INCHES'),
     increasePercent: number(env.REALERT_INCREASE_PERCENT, 25, 'REALERT_INCREASE_PERCENT'),
     databaseUrl: env.DATABASE_URL || null,

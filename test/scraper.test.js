@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fetchPage } from '../src/scraper.js';
 
-const url = 'https://bridgerbowl.com/weather';
+const url = 'https://bridgerbowl.com/weather/tables/apron';
 
 test('returns the page HTML', async () => {
   const fetchImpl = async () => ({ ok: true, status: 200, text: async () => '<html>hi</html>' });

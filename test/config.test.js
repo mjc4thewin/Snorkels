@@ -13,7 +13,7 @@ test('defaults: 6 inches, 25%, the snow report link', () => {
   const config = loadConfig(good);
   assert.equal(config.thresholdInches, 6);
   assert.equal(config.increasePercent, 25);
-  assert.equal(config.reportUrl, 'https://bridgerbowl.com/snow-report');
+  assert.equal(config.reportUrl, 'https://bridgerbowl.com/weather/snow-report');
   assert.deepEqual(config.phoneNumbers, ['+14065550101', '+14065550102', '+14065550103']);
 });
 

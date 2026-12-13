@@ -1,20 +1,19 @@
 # Bridger Bowl snow alerts
 
-Checks Bridger Bowl's Apron weather station once an hour and texts a few phones
-when 6 inches or more of new snow has built up since the 4 PM close.
+Checks Bridger Bowl's Apron weather station every 10 minutes and texts a few
+phones when 6 inches or more of new snow has built up since the 4 PM close.
 
 > **Not ready to deploy yet.** The part that reads the weather table
 > (`fetchReading` in `src/scraper.js`) is not written, because the site could not
-> be reached while the rest was built. Until it is, a scheduled check stops with
-> an error and sends nothing. Everything else works and can be tried with
-> `--simulate` (see below).
+> be reached while the rest was built. The table's rows are loaded by script, so
+> the reader must call the data feed behind the page, and that feed has not been
+> identified yet. Until it is, a scheduled check stops with an error and sends
+> nothing. Everything else works and can be tried with `--simulate` (see below).
 
 ## Where the number comes from
 
-Bridger Bowl's Weather page, **Tables** tab, **Weather History**, with:
-
-- Weather Station: **Apron**
-- Readings: **Hourly**
+The Apron station's Weather History table:
+<https://bridgerbowl.com/weather/tables/apron>
 
 The app reads the newest row's **New** column. That figure is a running total: it
 resets to zero at 4 PM, when the lifts close, and builds through the night and
@@ -67,7 +66,7 @@ Set these as Heroku config vars. For local runs, copy `.env.example` to `.env`.
 | `DATABASE_URL` | yes | Set automatically by the Heroku Postgres add-on |
 | `SNOW_THRESHOLD_INCHES` | no | Default `6` |
 | `REALERT_INCREASE_PERCENT` | no | Default `25` |
-| `SNOW_REPORT_URL` | no | The link put in each text. Default `https://bridgerbowl.com/snow-report` |
+| `SNOW_REPORT_URL` | no | The link put in each text. Default `https://bridgerbowl.com/weather/snow-report` |
 | `DRY_RUN` | no | `true` makes scheduled checks log the text instead of sending it |
 
 The 4 PM reset time is `RESET_HOUR` in `src/rules.js`.
@@ -96,10 +95,9 @@ heroku run -- node bin/check.js --dry-run
 ```
 
 Then schedule it: run `heroku addons:open scheduler`, add a job with the command
-`node bin/check.js`, and set it to run every hour. If it lets you pick the
-minute, choose 10 past, so the new hourly row has time to appear.
+`node bin/check.js`, and set it to run every 10 minutes.
 
-`heroku logs --tail` shows each check. A quiet hour looks like
+`heroku logs --tail` shows each check. A quiet check looks like
 `No alert: 3" is under the 6" threshold.`
 
 There is no web page and nothing runs between checks, so `heroku ps` should show

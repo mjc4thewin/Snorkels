@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Runs one check. Heroku Scheduler calls this once an hour.
+// Runs one check. Heroku Scheduler calls this every 10 minutes.
 //
 //   node bin/check.js                          real check
 //   node bin/check.js --dry-run                print the text instead of sending it

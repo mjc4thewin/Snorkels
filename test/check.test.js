@@ -4,7 +4,7 @@ import { runCheck } from '../src/check.js';
 import { memoryStore } from '../src/store.js';
 
 const baseConfig = {
-  reportUrl: 'https://bridgerbowl.com/snow-report',
+  reportUrl: 'https://bridgerbowl.com/weather/snow-report',
   thresholdInches: 6,
   increasePercent: 25,
   dryRun: false,
@@ -39,13 +39,17 @@ test('texts all three numbers once, with the figure and the link', async () => {
   assert.deepEqual(result, { alerted: true, delivered: 3, failed: 0 });
   assert.deepEqual(texts.map((t) => t.to), baseConfig.phoneNumbers);
   assert.match(texts[0].body, /9" new snow since 4 PM close/);
-  assert.match(texts[0].body, /https:\/\/bridgerbowl\.com\/snow-report$/);
+  assert.match(texts[0].body, /https:\/\/bridgerbowl\.com\/weather\/snow-report$/);
 });
 
-test('hourly checks through a whole snow day send one round of texts', async () => {
+test('checks every 10 minutes through a whole snow day send one round of texts', async () => {
   const { texts, check } = setup();
-  for (let hour = 17; hour <= 23; hour += 1) await check(`2026-12-13T${hour}:00`, 9);
-  for (let hour = 0; hour <= 16; hour += 1) await check(`2026-12-14T${String(hour).padStart(2, '0')}:00`, 9);
+  const two = (n) => String(n).padStart(2, '0');
+  // 4:10 PM on the 13th through 4:00 PM on the 14th.
+  for (let minutes = 16 * 60 + 10; minutes <= 40 * 60; minutes += 10) {
+    const day = minutes < 24 * 60 ? 13 : 14;
+    await check(`2026-12-${day}T${two(Math.floor(minutes / 60) % 24)}:${two(minutes % 60)}`, 9);
+  }
   assert.equal(texts.length, 3);
 });
 

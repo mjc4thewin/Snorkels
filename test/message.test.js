@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildMessage } from '../src/message.js';
 
-const reportUrl = 'https://bridgerbowl.com/snow-report';
+const reportUrl = 'https://bridgerbowl.com/weather/snow-report';
 const first = (inches) => ({ kind: 'first', inches, previousInches: null, snowDay: '2026-12-13' });
 
 test('first alert: headline, detail lines, then the link', () => {

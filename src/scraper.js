@@ -1,5 +1,5 @@
-// Gets the newest hourly reading for the Apron weather station from Bridger
-// Bowl's Weather page (Tables tab, "Weather History") and returns it as:
+// Gets the newest reading for the Apron weather station from Bridger Bowl's
+// "Weather History" table (TABLE_URL below) and returns it as:
 //
 //   {
 //     newSnowInches: number,  the "New" column: running total since the 4 PM reset
@@ -7,13 +7,19 @@
 //     lines: string[],        short lines for the text, e.g. the time, Tot, Wtr, Temp, Wind
 //   }
 //
-// What is known about the page, from a screenshot of it:
-//   - Choices: Weather Station (use "Apron"), Readings (use "Hourly"), Month, Day, Year.
+// What is known about the page, from a screenshot and a web search (it has not
+// been loaded from this code yet):
+//   - Choices: Weather Station (Apron), Readings (5 Min or Hourly), Month, Day, Year.
 //   - Columns: Time, Temp, Wind, Gusts, Dir, Hum, New, Tot, Wtr (there may be more).
 //   - Newest row first. Values look like 9°F, 3 mph, E, 92%, 0″, 26.2″.
+//   - The rows are loaded by script: the page's own HTML only says "Loading
+//     weather history...". So the reader has to call the data feed the page
+//     calls, which is still to be found.
 //
 // Only the newest row is needed. observedAt must come from that row, not from the
 // clock: rules.js uses it to tell which 4 PM-to-4 PM snow day the reading is in.
+
+export const TABLE_URL = 'https://bridgerbowl.com/weather/tables/apron';
 
 /** Fetches a page and returns its HTML, with errors that say what went wrong. */
 export async function fetchPage(url, fetchImpl = fetch) {
@@ -34,8 +40,8 @@ export async function fetchPage(url, fetchImpl = fetch) {
 }
 
 // NOT WRITTEN YET. The site could not be reached while this app was built, so the
-// page's address and markup are unknown. Until this is written against the real
-// page, every scheduled check stops here and no alert can go out.
+// data feed behind the table is unknown. Until this is written against the real
+// thing, every scheduled check stops here and no alert can go out.
 export async function fetchReading() {
   throw new Error(
     'The weather table reader is not written yet (src/scraper.js fetchReading). ' +
